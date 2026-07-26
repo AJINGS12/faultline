@@ -1,0 +1,25 @@
+{
+  "incident_id": "8f3a1c2e-4b7d-4e9a-9c1f-2d6e7a8b9c0d",
+  "origin_urn": "urn:li:dataset:(urn:li:dataPlatform:snowflake,analytics.stg_orders,PROD)",
+  "timestamp": "2026-08-02T14:32:00Z",
+  "root_cause": "Pipeline feeding analytics.stg_orders failed: dbt test 'not_null_order_id' failed - 214 null values found",
+  "affected_asset_count": 2,
+  "affected_assets": [
+    "urn:li:dashboard:(looker,q3_revenue,PROD)",
+    "urn:li:mlModel:(urn:li:dataPlatform:mlflow,customer_ltv,PROD)"
+  ],
+  "owners_notified": [
+    "jane.doe@company.com",
+    "ml-team@company.com"
+  ],
+  "tags_applied": [
+    {
+      "urn": "urn:li:dashboard:(looker,q3_revenue,PROD)",
+      "tag": "INCIDENT:ACTIVE"
+    },
+    {
+      "urn": "urn:li:mlModel:(urn:li:dataPlatform:mlflow,customer_ltv,PROD)",
+      "tag": "INCIDENT:ACTIVE"
+    }
+  ]
+}
