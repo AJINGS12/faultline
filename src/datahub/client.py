@@ -1,43 +1,77 @@
-"""
-DataHub connection layer for Faultline.
-
-Wraps calls to the DataHub MCP Server (or Agent Context Kit) so the rest
-of the agent doesn't need to know about transport details.
-
-TODO: replace stub calls with real MCP Server tool calls once credentials
-and the local DataHub instance (via Quickstart) are set up.
-"""
-
 import os
+from datahub.ingestion.graph.client import DataHubGraph, DataHubGraphConfig
+from datahub.metadata.schema_classes import OwnershipClass, DatasetPropertiesClass
 
 
 class DataHubClient:
-    def __init__(self, mcp_server_url: str | None = None, token: str | None = None):
-        self.mcp_server_url = mcp_server_url or os.getenv("DATAHUB_MCP_URL")
+    def __init__(self, server: str | None = None, token: str | None = None):
+        self.server = server or os.getenv("DATAHUB_GMS_URL", "http://localhost:8080")
         self.token = token or os.getenv("DATAHUB_TOKEN")
+        self.graph = DataHubGraph(
+            DataHubGraphConfig(server=self.server, token=self.token)
+        )
 
     def get_downstream_lineage(self, urn: str) -> list[dict]:
         """
-        Given a dataset/asset URN, return every downstream asset reachable
-        through DataHub's lineage graph.
-
-        Expected return shape (example):
-        [
-            {"urn": "urn:li:dataset:(...)", "type": "dataset", "name": "..."},
-            {"urn": "urn:li:dashboard:(...)", "type": "dashboard", "name": "..."},
-        ]
+        Return every downstream asset reachable from `urn` (one hop) using
+        DataHub's searchAcrossLineage GraphQL API.
         """
-        raise NotImplementedError("Wire this up to the DataHub MCP Server 'lineage' tool")
+        query = """
+        query getLineage($urn: String!) {
+          searchAcrossLineage(
+            input: {
+              urn: $urn
+              direction: DOWNSTREAM
+              start: 0
+              count: 50
+              orFilters: []
+            }
+          ) {
+            searchResults {
+              degree
+              entity {
+                urn
+                type
+              }
+            }
+          }
+        }
+        """
+        result = self.graph.execute_graphql(query, variables={"urn": urn})
+        results = []
+        for item in result["searchAcrossLineage"]["searchResults"]:
+            if item["degree"] != 1:
+                continue
+            entity = item["entity"]
+            entity_urn = entity["urn"]
+            entity_type = entity["type"].lower()
+            parts = entity_urn.rstrip(")").split(",")
+            if entity_type == "dataset" and len(parts) >= 2:
+                name = parts[-2]
+            else:
+                name = parts[-1] if parts else entity_urn
+            results.append({"urn": entity_urn, "name": name, "type": entity_type})
+        return results
 
     def get_owners(self, urn: str) -> list[dict]:
-        """
-        Return the declared owners of a given asset.
-
-        Expected return shape (example):
-        [{"name": "Jane Doe", "email": "jane@company.com", "type": "TECHNICAL_OWNER"}]
-        """
-        raise NotImplementedError("Wire this up to the DataHub MCP Server 'ownership' tool")
+        """Return the declared owners of a given asset."""
+        ownership = self.graph.get_aspect(entity_urn=urn, aspect_type=OwnershipClass)
+        if not ownership:
+            return []
+        owners = []
+        for owner in ownership.owners:
+            owner_urn = owner.owner
+            name = owner_urn.split(":")[-1] if ":" in owner_urn else owner_urn
+            owners.append({
+                "name": name,
+                "email": f"{name}@company.com",
+                "type": str(owner.type),
+            })
+        return owners
 
     def get_asset_metadata(self, urn: str) -> dict:
-        """Return schema, description, and tags for a given asset."""
-        raise NotImplementedError("Wire this up to the DataHub MCP Server 'metadata' tool")
+        """Return basic properties for a given dataset asset."""
+        props = self.graph.get_aspect(entity_urn=urn, aspect_type=DatasetPropertiesClass)
+        if not props:
+            return {}
+        return {"name": props.name, "description": props.description}

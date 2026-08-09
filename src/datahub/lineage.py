@@ -1,35 +1,30 @@
-"""
-Lineage traversal helpers built on top of DataHubClient.
-
-Given a broken asset, compute the full "blast radius" — every downstream
-asset affected, along with who owns each one — so the agent knows exactly
-who to notify.
-"""
 
 from src.datahub.client import DataHubClient
 
 
-def compute_blast_radius(client: DataHubClient, origin_urn: str) -> list[dict]:
+def compute_blast_radius(client: DataHubClient, origin_urn: str, max_hops: int = 5) -> list[dict]:
     """
-    Walk the lineage graph downstream from origin_urn and return a flat
-    list of affected assets, each annotated with their owners.
-
-    Returns:
-        [
-            {
-                "urn": "...",
-                "name": "...",
-                "type": "dashboard" | "dataset" | "ml_model",
-                "owners": [{"name": "...", "email": "..."}],
-            },
-            ...
-        ]
+    Walk the lineage graph downstream from origin_urn, breadth-first,
+    up to max_hops levels deep, and return a flat, de-duplicated list of
+    affected assets, each annotated with their owners.
     """
-    downstream_assets = client.get_downstream_lineage(origin_urn)
-
+    visited = {origin_urn}
+    frontier = [origin_urn]
     affected = []
-    for asset in downstream_assets:
-        owners = client.get_owners(asset["urn"])
-        affected.append({**asset, "owners": owners})
+
+    for _ in range(max_hops):
+        if not frontier:
+            break
+        next_frontier = []
+        for urn in frontier:
+            downstream_assets = client.get_downstream_lineage(urn)
+            for asset in downstream_assets:
+                if asset["urn"] in visited:
+                    continue
+                visited.add(asset["urn"])
+                owners = client.get_owners(asset["urn"])
+                affected.append({**asset, "owners": owners})
+                next_frontier.append(asset["urn"])
+        frontier = next_frontier
 
     return affected

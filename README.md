@@ -3,12 +3,15 @@
 **Find the fault before it spreads.**
 
 Faultline is an AI agent that watches for data pipeline failures, traces the exact
-blast radius of the break through [DataHub](https://datahub.io)'s lineage graph,
-automatically alerts the real owners of every affected downstream asset, and
-writes an incident record back into DataHub — so the next engineer (or the next
-run of the agent) inherits the knowledge instead of re-investigating from scratch.
+blast radius of the break through [DataHub](https://datahub.com)'s lineage graph,
+automatically alerts the real owners of every affected downstream asset, opens a
+Jira ticket with full context, and writes an incident record back into DataHub —
+so the next engineer (or the next run of the agent) inherits the knowledge instead
+of re-investigating from scratch.
 
 Built for the **Build with DataHub: The Agent Hackathon** — Agents That Do Real Work category.
+
+📺 **[https://youtu.be/TmJ-Ci3n3uU]()**
 
 ---
 
@@ -21,18 +24,22 @@ incident is resolved — the next failure starts the investigation from zero.
 
 ## What Faultline Does
 
-1. **Trigger** — A pipeline job or data quality check fails (simulated for demo, but
-   designed to hook into real triggers like Airflow/dbt/Great Expectations).
-2. **Read DataHub** — Faultline queries DataHub via the MCP Server to walk the lineage
-   graph downstream from the failed asset, identifying every affected table, dashboard,
-   or model — and who owns each one.
-3. **Take Action** — Faultline sends targeted Slack alerts to the actual owners of
+1. **Trigger** — A pipeline job or data quality check fails (simulated for demo via
+   `simulate_failure.py`, but designed to hook into real triggers like Airflow, dbt
+   test failures, or DataHub's own Actions framework).
+2. **Read DataHub** — Faultline uses the DataHub Python SDK (`DataHubGraph`) and
+   GraphQL (`searchAcrossLineage`) to walk the lineage graph downstream from the
+   failed asset, identifying every affected table, dashboard, or model — and who
+   owns each one.
+3. **Reason** — Faultline asks Claude (Anthropic API) to turn the raw error and
+   lineage context into a clear, plain-English root cause summary.
+4. **Take Action** — Faultline sends targeted Slack alerts to the actual owners of
    affected assets (not a generic broadcast), and opens a Jira ticket with full
    lineage context and error details attached.
-4. **Write Back** — Faultline tags every affected downstream asset in DataHub with an
-   `[INCIDENT: ACTIVE]` warning, and logs a structured incident note (root cause,
-   affected assets, owners notified, resolution) on the origin asset's timeline —
-   so the graph gets smarter with every incident.
+5. **Write Back** — Faultline tags every affected downstream asset in DataHub with an
+   `[INCIDENT: ACTIVE]` tag, and logs a structured incident note (root cause,
+   affected assets, owners notified) on the origin asset's timeline — so the
+   graph gets smarter with every incident.
 
 ## Architecture
 
@@ -56,13 +63,37 @@ Trigger (pipeline failure)
 
 ## Setup
 
+DataHub's local Docker stack (Kafka, OpenSearch, MySQL, GMS) needs meaningful
+memory to run reliably — we recommend **GitHub Codespaces** (or any machine with
+8GB+ RAM free for Docker) rather than a resource-constrained laptop.
+
 ```bash
-git clone https://github.com/<your-username>/faultline.git
+# 1. Clone and open in a Codespace (or locally if you have the resources)
+git clone https://github.com/AJINGS12/faultline.git
 cd faultline
+
+# 2. Install dependencies
 pip install -r requirements.txt
-cp .env.example .env   # fill in DataHub, Slack, Jira credentials
+
+# 3. Start DataHub locally
+pip install acryl-datahub
+datahub docker quickstart
+
+# 4. Seed lightweight demo data (creates stg_orders -> orders_clean -> Revenue Dashboard)
+python scripts/seed_demo_data.py
+
+# 5. Configure credentials
+cp .env.example .env
+# fill in ANTHROPIC_API_KEY, SLACK_BOT_TOKEN, JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN
+export $(grep -v '^#' .env | xargs)
+
+# 6. Run the full incident-response loop
 python -m src.triggers.simulate_failure
 ```
+
+Slack and Jira are optional — if credentials aren't configured, Faultline falls
+back to logging what it *would* do, so the DataHub read/reason/write-back loop
+still runs end-to-end without them.
 
 ## Example Outputs
 
@@ -71,7 +102,8 @@ DataHub incident tags produced by Faultline.
 
 ## Demo
 
-[Link to demo video] — see [`demo/demo_script.md`](demo/demo_script.md) for the walkthrough script.
+📺 **[Watch the demo video]()** — see [`demo/demo_script.md`](demo/demo_script.md)
+for the walkthrough script.
 
 ## License
 
