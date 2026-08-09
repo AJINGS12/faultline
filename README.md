@@ -102,7 +102,7 @@ DataHub incident tags produced by Faultline.
 
 ## Demo
 
-📺 **[Watch the demo video]()** — see [`demo/demo_script.md`](demo/demo_script.md)
+📺 **[https://youtu.be/TmJ-Ci3n3uU]()**  see [`demo/demo_script.md`](demo/demo_script.md)
 for the walkthrough script.
 
 ## License
